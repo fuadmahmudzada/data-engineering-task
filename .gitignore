@@ -1,0 +1,5 @@
+venv/
+.venv/
+__pycache__/
+.env
+MY_STEPS.md
