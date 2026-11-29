@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from decimal import Decimal
 
 import pandas as pd
 import psycopg2
@@ -47,6 +48,14 @@ def parse_date(s):
     return datetime.strptime(s, "%Y-%m-%d").date()
 
 
+def parse_ts(s):
+    if "T" in s:
+        return datetime.strptime(s, "%Y-%m-%dT%H:%M:%S")
+    if "." in s:
+        return datetime.strptime(s, "%d.%m.%Y %H:%M")
+    return datetime.strptime(s, "%Y-%m-%d %H:%M:%S")
+
+
 def none_if_blank(s):
     if s == "":
         return None
@@ -74,6 +83,18 @@ def clean_products(df):
     df["reason"] = ""
     df["category"] = [CATEGORY[c.strip()] for c in df["category"]]
     df["price"] = [clean_price(p) for p in df["price"]]
+    return df
+
+
+def clean_orders(df, product_ids):
+    df = df.copy()
+    df["reason"] = ""
+    mark(df, df["order_id"].duplicated(), "duplicate order_id")
+    mark(df, df["quantity"].astype(int) <= 0, "quantity <= 0")
+    mark(df, ~df["product_id"].isin(product_ids), "unknown product")
+    mark(df, df["customer_id"] == "", "blank customer_id")
+    df["order_ts"] = [parse_ts(s) for s in df["order_ts"]]
+    df["status"] = df["status"].str.lower()
     return df
 
 
@@ -126,6 +147,28 @@ def load_products(cur, df):
     )
 
 
+def load_orders(cur, df):
+    rows = []
+    for r in df.itertuples(index=False):
+        qty = int(r.quantity)
+        price = Decimal(r.unit_price)
+        rows.append((r.order_id, r.order_ts, r.customer_id, r.product_id, qty, price, qty * price, r.status))
+    cur.executemany(
+        """INSERT INTO fact_orders
+               (order_id, order_ts, customer_id, product_id, quantity, unit_price, amount, status)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+           ON CONFLICT (order_id) DO UPDATE SET
+               order_ts = EXCLUDED.order_ts,
+               customer_id = EXCLUDED.customer_id,
+               product_id = EXCLUDED.product_id,
+               quantity = EXCLUDED.quantity,
+               unit_price = EXCLUDED.unit_price,
+               amount = EXCLUDED.amount,
+               status = EXCLUDED.status""",
+        rows,
+    )
+
+
 conn = psycopg2.connect(**DB)
 cur = conn.cursor()
 with open("sql/schema.sql", encoding="utf-8") as f:
@@ -139,9 +182,16 @@ prod = report("products", clean_products(read_csv("products.csv")))
 check_unique(prod, "product_id")
 load_products(cur, prod)
 
+orders = clean_orders(read_csv("orders_2026_08_10.csv"), set(prod["product_id"]))
+orders = report("orders", orders)
+check_unique(orders, "order_id")
+load_orders(cur, orders)
+
 conn.commit()
 cur.execute("SELECT COUNT(*) FROM dim_customer")
 print("dim_customer in db:", cur.fetchone()[0])
 cur.execute("SELECT COUNT(*) FROM dim_product")
 print("dim_product in db:", cur.fetchone()[0])
+cur.execute("SELECT COUNT(*) FROM fact_orders")
+print("fact_orders in db:", cur.fetchone()[0])
 conn.close()
