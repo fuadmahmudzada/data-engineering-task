@@ -20,6 +20,15 @@ CITY = {
     "Lənkəran": "Lənkəran", "Lenkeran": "Lənkəran",
 }
 
+# IT is treated as Texnologiya (my call, it only ever appears as "IT")
+CATEGORY = {
+    "Biznes": "Biznes", "biznes": "Biznes",
+    "Tarix": "Tarix", "TARIX": "Tarix",
+    "Uşaq kitabları": "Uşaq kitabları", "usaq kitablari": "Uşaq kitabları",
+    "Texnologiya": "Texnologiya", "texnologiya": "Texnologiya", "IT": "Texnologiya",
+    "bədii ədəbiyyat": "Bədii ədəbiyyat", "BƏDİİ": "Bədii ədəbiyyat",
+}
+
 
 def read_csv(name):
     return pd.read_csv("data/" + name, dtype=str, keep_default_na=False, encoding="utf-8")
@@ -56,6 +65,18 @@ def clean_customers(df):
     return df.drop(columns="caps")
 
 
+def clean_price(s):
+    return s.replace("AZN", "").replace(",", ".").strip()
+
+
+def clean_products(df):
+    df = df.copy()
+    df["reason"] = ""
+    df["category"] = [CATEGORY[c.strip()] for c in df["category"]]
+    df["price"] = [clean_price(p) for p in df["price"]]
+    return df
+
+
 def report(name, df):
     dropped = df[df["reason"] != ""]
     loaded = df[df["reason"] == ""]
@@ -90,6 +111,21 @@ def load_customers(cur, df):
     )
 
 
+def load_products(cur, df):
+    rows = []
+    for r in df.itertuples(index=False):
+        rows.append((r.product_id, r.title, r.category, none_if_blank(r.price)))
+    cur.executemany(
+        """INSERT INTO dim_product (product_id, title, category, price)
+           VALUES (%s, %s, %s, %s)
+           ON CONFLICT (product_id) DO UPDATE SET
+               title = EXCLUDED.title,
+               category = EXCLUDED.category,
+               price = EXCLUDED.price""",
+        rows,
+    )
+
+
 conn = psycopg2.connect(**DB)
 cur = conn.cursor()
 with open("sql/schema.sql", encoding="utf-8") as f:
@@ -99,7 +135,13 @@ cust = report("customers", clean_customers(read_csv("customers.csv")))
 check_unique(cust, "customer_id")
 load_customers(cur, cust)
 
+prod = report("products", clean_products(read_csv("products.csv")))
+check_unique(prod, "product_id")
+load_products(cur, prod)
+
 conn.commit()
 cur.execute("SELECT COUNT(*) FROM dim_customer")
 print("dim_customer in db:", cur.fetchone()[0])
+cur.execute("SELECT COUNT(*) FROM dim_product")
+print("dim_product in db:", cur.fetchone()[0])
 conn.close()
