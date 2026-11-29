@@ -197,4 +197,45 @@ Atılan sətirlər yalnız `rejected/` qovluğunda CSV faylı şəklində saxlan
 
 `status = 'completed'` filtri 5 sorğu faylının hamısında təkrar yazılıb. Qayda dəyişsə, 5 faylı dəyişmək lazımdır. View istifadə etməmişəm.
 
-Bonus hissələrə (inkremental yükləmə, avtomatik keyfiyyət yoxlamaları, bütün layihənin `docker compose up` ilə qalxması) başlamamışam.
+## Incremental load (bonus)
+
+`orders_2026_11_01.csv` faylında 68 sətir var: 60 yeni və 8 mövcud sifariş. Mövcud 8 sifarişdə yalnız `status` dəyişib (`completed` əvəzinə `refunded` olub); tarix, müştəri, məhsul, miqdar və qiymət eyni qalıb. Yeni sətirlərin birində `customer_id` boş olduğu üçün əvvəlki qaydalarla drop edilir.
+
+Faylı mövcud datanın üzərinə yükləmək üçün skript bu şəkildə işə salınır:
+
+```
+python load_data.py orders_2026_11_01.csv
+```
+
+Fayl adı ötürülmədikdə skript əvvəlki kimi yalnız `orders_2026_08_10.csv` faylını yükləyir. Yükləmə eyni `upsert` məntiqi ilə işləyir: `order_id` bazada mövcuddursa, sətir (o cümlədən `status`) yenilənir, yoxdursa yeni sətir kimi əlavə olunur. Yeni sətirlər əvvəlki data cleaning qaydalarından keçir, drop edilən sətir isə `rejected/orders_2026_11_01.csv` faylına yazılır. Skript bazaya yazmazdan əvvəl mövcud sifarişlərlə müqayisə apararaq neçə sətrin yeni olduğunu, neçəsinin isə statusunun dəyişdiyini hesablayıb göstərir. Core fayl (`orders_2026_08_10.csv`) artıq bazada olduğu halda bu fayl yüklənəndən sonrakı output:
+
+```
+customers: read 326, dropped 6, loaded 320
+  dropped 6: duplicate customer_id
+  customer_id unique: yes
+products: read 60, dropped 0, loaded 60
+  product_id unique: yes
+orders_2026_11_01: read 68, dropped 1, loaded 67
+  dropped 1: blank customer_id
+  order_id unique: yes
+  new 59, status changed 8, unchanged 0
+checks after load
+  dim_customer: 320 rows in db, same as loaded, ok
+  dim_product: 60 rows in db, same as loaded, ok
+  fact_orders: 2372 rows in db, same as before + new, ok
+  revenue: total 45171.40, sum of months 45171.40, ok
+```
+
+Eyni faylı ikinci dəfə yüklədikdə `new 0, status changed 0, unchanged 67` nəticəsi alındı və bazada yenə 320, 60 və 2372 sətir qaldı. Yükləmədən sonra Q1 query-sinin nəticəsi:
+
+```
+  month  | revenue  | orders 
+---------+----------+--------
+ 2026-08 | 15099.80 |    635
+ 2026-09 | 14347.90 |    592
+ 2026-10 | 14788.60 |    655
+ 2026-11 |   935.10 |     49
+(4 rows)
+```
+
+8 sifarişin statusu `completed`-dən `refunded`-ə dəyişdiyi üçün əvvəlki üç ayın `revenue` göstəricisi və sifariş sayı azaldı (məsələn, avqustda 637-dən 635-ə), noyabr ayı isə əlavə olundu. "SQL sualları" bölməsindəki nəticələr yalnız `orders_2026_08_10.csv` faylı yükləndikdən sonrakı ilkin vəziyyəti əks etdirir.
