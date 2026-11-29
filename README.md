@@ -6,7 +6,7 @@ Burada üç CSV faylını təmizləyib PostgreSQL-ə yükləyən Python skripti 
 
 ## Necə işə salmaq olar?
 
-Lazım olan alətlər: Git, Docker Desktop (Docker engine-in aktiv olduğundan əmin olun) və Python. Mən Python 3.11.1 istifadə etmişəm, command-ları isə Windows PowerShell-də yoxlamışam.
+Lazım olan alətlər: Git, Docker Desktop (Docker engine-in aktiv olduğundan əmin olun yəni docker i açın yoxsa işləməyəcək mənim kimi açmasaz) və Python. Mən Python 3.11.1 istifadə etmişəm, command-ları isə Windows PowerShell-də yoxlamışam.
 
 ```
 git clone <repo-url>
@@ -287,3 +287,7 @@ Təmiz yükləmədən sonra manual check output-u:
  order before the customer signup date       |        0
 (6 rows)
 ```
+
+Nə qədər vaxtım getdi
+
+<img width="1571" height="672" alt="image" src="https://github.com/user-attachments/assets/b09e48f0-e717-4415-ae55-2e3a5564899d" />
