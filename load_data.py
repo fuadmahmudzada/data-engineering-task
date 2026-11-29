@@ -194,8 +194,9 @@ def check_count(cur, table, expected, what="loaded"):
     # more rows in db than loaded means rows from an older run are still there (upsert never deletes)
     if n == expected:
         print(f"  {table}: {n} rows in db, same as {what}, ok")
-    else:
-        print(f"  {table}: {n} rows in db but {what} {expected}, MISMATCH")
+        return True
+    print(f"  {table}: {n} rows in db but {what} {expected}, MISMATCH")
+    return False
 
 
 def check_revenue(cur):
@@ -213,8 +214,22 @@ def check_revenue(cur):
     monthly = cur.fetchone()[0]
     if total == monthly:
         print(f"  revenue: total {total}, sum of months {monthly}, ok")
-    else:
-        print(f"  revenue: total {total}, sum of months {monthly}, MISMATCH")
+        return True
+    print(f"  revenue: total {total}, sum of months {monthly}, MISMATCH")
+    return False
+
+
+def run_checks(cur):
+    with open("sql/checks.sql", encoding="utf-8") as f:
+        cur.execute(f.read())
+    failed = 0
+    for name, bad_rows in cur.fetchall():
+        if bad_rows == 0:
+            print(f"  {name}: 0, ok")
+        else:
+            print(f"  {name}: {bad_rows}, FAIL")
+            failed += 1
+    return failed
 
 
 conn = psycopg2.connect(**DB)
@@ -244,11 +259,18 @@ load_orders(cur, orders)
 
 conn.commit()
 print("checks after load")
-check_count(cur, "dim_customer", len(cust))
-check_count(cur, "dim_product", len(prod))
+results = []
+results.append(check_count(cur, "dim_customer", len(cust)))
+results.append(check_count(cur, "dim_product", len(prod)))
 if len(sys.argv) > 1:
-    check_count(cur, "fact_orders", before + new, "before + new")
+    results.append(check_count(cur, "fact_orders", before + new, "before + new"))
 else:
-    check_count(cur, "fact_orders", len(orders))
-check_revenue(cur)
+    results.append(check_count(cur, "fact_orders", len(orders)))
+results.append(check_revenue(cur))
+failed = results.count(False)
+
+print("data quality checks")
+failed += run_checks(cur)
 conn.close()
+if failed > 0:
+    raise SystemExit(f"{failed} check(s) failed")
