@@ -15,5 +15,20 @@ services:
       timeout: 3s
       retries: 10
 
+  pipeline:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: ${DB_NAME:-bookstore}
+    volumes:
+      - ./data:/app/data:ro
+      - ./rejected:/app/rejected
+
 volumes:
   pgdata:
