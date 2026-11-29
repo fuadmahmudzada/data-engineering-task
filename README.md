@@ -291,3 +291,6 @@ Təmiz yükləmədən sonra manual check output-u:
 Nə qədər vaxtım getdi
 
 <img width="1571" height="672" alt="image" src="https://github.com/user-attachments/assets/b09e48f0-e717-4415-ae55-2e3a5564899d" />
+
+
+Aİ-dan readme-ni səliqəyə salmaq , google əvəzi search etmək üçün  data engineering qərarı ilə bağlı bəzi şeylərdə kömək üçün istifadə etmişəm, pytgon library tamamilə əzbəri bilmədiyimdən orda da assist olub mənə syntaxda falan
