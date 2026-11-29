@@ -62,6 +62,15 @@ checks after load
  320 | 60 | 2313
 (1 row)
 ```
+Hər şeyi bir əmrlə Docker-də işlətmək də olur (bonus hissə):
+
+```
+docker compose up --build -d
+docker compose logs pipeline
+docker compose ps -a
+```
+
+`pipeline`  `db` healthy olana qədər gözləyir, skripti bir dəfə işlədir və çıxır. `docker compose ps -a` çıxışında pipeline `Exited (0)`, db isə `healthy` göründü, loglarda yuxarıdakı eyni sətirlər çıxdı. Konteyner bazaya `db:5432` ünvanı ilə qoşulur, ona görə `.env`-dəki `DB_PORT` ona təsir etmir. `data/` qovluğu yalnız oxumaq üçün qoşulur, atılan sətirlər isə `rejected/` qovluğuna yazılır və kompüterimdə görünür. `docker compose run --rm pipeline` ilə təkrar işlətdim, bazadakı sayılar yenə 320, 60 və 2313 oldu.
 
 ## Məlumat problemləri və qərarlarım
 
