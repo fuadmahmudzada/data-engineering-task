@@ -169,6 +169,35 @@ def load_orders(cur, df):
     )
 
 
+def check_count(cur, table, loaded):
+    cur.execute(f"SELECT COUNT(*) FROM {table}")
+    n = cur.fetchone()[0]
+    # more rows in db than loaded means rows from an older run are still there (upsert never deletes)
+    if n == loaded:
+        print(f"  {table}: {n} rows in db, same as loaded, ok")
+    else:
+        print(f"  {table}: {n} rows in db but loaded {loaded}, MISMATCH")
+
+
+def check_revenue(cur):
+    # revenue = completed orders only, cancelled and refunded are left out
+    cur.execute("SELECT SUM(amount) FROM fact_orders WHERE status = 'completed'")
+    total = cur.fetchone()[0]
+    cur.execute(
+        """SELECT SUM(month_revenue) FROM (
+               SELECT SUM(amount) AS month_revenue
+               FROM fact_orders
+               WHERE status = 'completed'
+               GROUP BY DATE_TRUNC('month', order_ts)
+           ) m"""
+    )
+    monthly = cur.fetchone()[0]
+    if total == monthly:
+        print(f"  revenue: total {total}, sum of months {monthly}, ok")
+    else:
+        print(f"  revenue: total {total}, sum of months {monthly}, MISMATCH")
+
+
 conn = psycopg2.connect(**DB)
 cur = conn.cursor()
 with open("sql/schema.sql", encoding="utf-8") as f:
@@ -188,10 +217,9 @@ check_unique(orders, "order_id")
 load_orders(cur, orders)
 
 conn.commit()
-cur.execute("SELECT COUNT(*) FROM dim_customer")
-print("dim_customer in db:", cur.fetchone()[0])
-cur.execute("SELECT COUNT(*) FROM dim_product")
-print("dim_product in db:", cur.fetchone()[0])
-cur.execute("SELECT COUNT(*) FROM fact_orders")
-print("fact_orders in db:", cur.fetchone()[0])
+print("checks after load")
+check_count(cur, "dim_customer", len(cust))
+check_count(cur, "dim_product", len(prod))
+check_count(cur, "fact_orders", len(orders))
+check_revenue(cur)
 conn.close()
