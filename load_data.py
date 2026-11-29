@@ -1,4 +1,5 @@
 import os
+import sys
 from datetime import datetime
 from decimal import Decimal
 
@@ -169,14 +170,32 @@ def load_orders(cur, df):
     )
 
 
-def check_count(cur, table, loaded):
+def count_changes(cur, df):
+    # look at what is already in the db before the upsert overwrites it
+    cur.execute("SELECT order_id, status FROM fact_orders")
+    before = dict(cur.fetchall())
+    new = 0
+    changed = 0
+    same = 0
+    for r in df.itertuples(index=False):
+        if r.order_id not in before:
+            new += 1
+        elif before[r.order_id] != r.status:
+            changed += 1
+        else:
+            same += 1
+    print(f"  new {new}, status changed {changed}, unchanged {same}")
+    return len(before), new
+
+
+def check_count(cur, table, expected, what="loaded"):
     cur.execute(f"SELECT COUNT(*) FROM {table}")
     n = cur.fetchone()[0]
     # more rows in db than loaded means rows from an older run are still there (upsert never deletes)
-    if n == loaded:
-        print(f"  {table}: {n} rows in db, same as loaded, ok")
+    if n == expected:
+        print(f"  {table}: {n} rows in db, same as {what}, ok")
     else:
-        print(f"  {table}: {n} rows in db but loaded {loaded}, MISMATCH")
+        print(f"  {table}: {n} rows in db but {what} {expected}, MISMATCH")
 
 
 def check_revenue(cur):
@@ -211,15 +230,25 @@ prod = report("products", clean_products(read_csv("products.csv")))
 check_unique(prod, "product_id")
 load_products(cur, prod)
 
-orders = clean_orders(read_csv("orders_2026_08_10.csv"), set(prod["product_id"]))
-orders = report("orders", orders)
+orders_file = "orders_2026_08_10.csv"
+label = "orders"
+if len(sys.argv) > 1:
+    orders_file = sys.argv[1]
+    label = orders_file.replace(".csv", "")
+
+orders = clean_orders(read_csv(orders_file), set(prod["product_id"]))
+orders = report(label, orders)
 check_unique(orders, "order_id")
+before, new = count_changes(cur, orders)
 load_orders(cur, orders)
 
 conn.commit()
 print("checks after load")
 check_count(cur, "dim_customer", len(cust))
 check_count(cur, "dim_product", len(prod))
-check_count(cur, "fact_orders", len(orders))
+if len(sys.argv) > 1:
+    check_count(cur, "fact_orders", before + new, "before + new")
+else:
+    check_count(cur, "fact_orders", len(orders))
 check_revenue(cur)
 conn.close()
