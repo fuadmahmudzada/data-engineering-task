@@ -14,8 +14,7 @@ cd <repo-qovluğu>
 docker compose up -d db
 docker compose ps
 ```
-
-`docker compose ps` yazanda `db` container-i `healthy` statusuna keçənə qədər 10-15 saniyə gözləyirik. Sonra:
+Sonra:
 
 ```
 python -m venv venv
